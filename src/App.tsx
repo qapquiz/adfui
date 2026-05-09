@@ -48,6 +48,11 @@ export const App = () => {
 	const [showConfig, setShowConfig] = useState(false)
 	const [configFactoryDraft, setConfigFactoryDraft] = useState(factoryName)
 	const [configResourceGroupDraft, setConfigResourceGroupDraft] = useState(resourceGroup)
+	const [configFocus, setConfigFocus] = useState<"resourceGroup" | "factory">("resourceGroup")
+	const [configFactories, setConfigFactories] = useState<readonly string[]>([])
+	const [configFactoryIndex, setConfigFactoryIndex] = useState(0)
+	const [configFactoryLoading, setConfigFactoryLoading] = useState(false)
+	const [configFactoryError, setConfigFactoryError] = useState<string | null>(null)
 
 	// ── Details pane sub-view ─────────────────────────────────────────
 	const [detailSubView, setDetailSubView] = useState<"details" | "activities">("details")
@@ -159,6 +164,35 @@ export const App = () => {
 		}
 	}, [factoryName, resourceGroup, runService])
 
+	const loadConfigFactories = useCallback(async (rg: string) => {
+		if (!rg) {
+			setConfigFactories([])
+			setConfigFactoryError(null)
+			return
+		}
+		setConfigFactoryLoading(true)
+		setConfigFactoryError(null)
+		try {
+			const factories = await runService(Effect.gen(function* () {
+				const adf = yield* AzureDataFactoryService
+				return yield* adf.listFactories(rg)
+			})) as import("./domain.js").FactoryInfo[]
+			const names = factories.map((f) => f.name)
+			setConfigFactories(names)
+			setConfigFactoryLoading(false)
+			// Pre-select current factory or first
+			const currentIdx = names.indexOf(configFactoryDraft)
+			setConfigFactoryIndex(currentIdx >= 0 ? currentIdx : 0)
+			if (currentIdx < 0 && names.length > 0) {
+				setConfigFactoryDraft(names[0]!)
+			}
+		} catch (e: any) {
+			setConfigFactoryError(e?.message ?? String(e))
+			setConfigFactories([])
+			setConfigFactoryLoading(false)
+		}
+	}, [runService, configFactoryDraft])
+
 	// ── Auto-refresh ──────────────────────────────────────────────────
 	useEffect(() => {
 		if (refreshTimer.current) clearInterval(refreshTimer.current)
@@ -204,18 +238,55 @@ export const App = () => {
 				return
 			}
 			if (key.name === "return") {
+				if (configFocus === "resourceGroup") {
+					// Move to factory selection
+					setConfigFocus("factory")
+					loadConfigFactories(configResourceGroupDraft)
+					return
+				}
+				// factory focus — save and close
 				setFactoryName(configFactoryDraft)
 				setResourceGroup(configResourceGroupDraft)
 				setShowConfig(false)
 				return
 			}
 			if (key.name === "tab") {
-				// Toggle focus between inputs — simplified: just swap
+				const next = configFocus === "resourceGroup" ? "factory" : "resourceGroup"
+				setConfigFocus(next)
+				if (next === "factory") loadConfigFactories(configResourceGroupDraft)
 				return
 			}
-			if (key.name === "backspace") {
-				// Simplified: just update last focused field
-				return
+
+			// Resource group field — free text
+			if (configFocus === "resourceGroup") {
+				if (key.name === "backspace") {
+					setConfigResourceGroupDraft((prev) => prev.slice(0, -1))
+					return
+				}
+				if (key.sequence && key.sequence.length === 1 && !key.ctrl && !key.meta) {
+					setConfigResourceGroupDraft((prev) => prev + key.sequence)
+					return
+				}
+			}
+
+			// Factory field — selection from list
+			if (configFocus === "factory") {
+				if (key.name === "down" || key.name === "j") {
+					setConfigFactoryIndex((prev) => {
+						const next = Math.min(prev + 1, configFactories.length - 1)
+						if (configFactories[next]) setConfigFactoryDraft(configFactories[next])
+						return next
+					})
+					return
+				}
+				if (key.name === "up" || key.name === "k") {
+					setConfigFactoryIndex((prev) => {
+						const next = Math.max(prev - 1, 0)
+						if (configFactories[next]) setConfigFactoryDraft(configFactories[next])
+						return next
+					})
+					return
+				}
 			}
 			return
 		}
@@ -348,6 +419,9 @@ export const App = () => {
 		if (key.name === "c" && !key.ctrl) {
 			setConfigFactoryDraft(factoryName)
 			setConfigResourceGroupDraft(resourceGroup)
+			setConfigFocus("resourceGroup")
+			setConfigFactories([])
+			setConfigFactoryError(null)
 			setShowConfig(true)
 		}
 
@@ -449,24 +523,42 @@ export const App = () => {
 				</PaddedRow>
 				<PaddedRow>
 					<TextLine>
-						<span fg={colors.muted}>{"Factory name:      "}</span>
-						<span fg={colors.text}>{configFactoryDraft}</span>
-						<span bg={colors.muted}>{" "}</span>
+						<span fg={configFocus === "resourceGroup" ? colors.text : colors.muted}>{"Resource group:  "}</span>
+						<span fg={colors.text}>{configResourceGroupDraft}</span>
+						{configFocus === "resourceGroup" ? <span bg={colors.muted}>{" "}</span> : null}
 					</TextLine>
 				</PaddedRow>
 				<PaddedRow>
 					<TextLine>
-						<span fg={colors.muted}>{"Resource group:    "}</span>
-						<span fg={colors.text}>{configResourceGroupDraft}</span>
-						<span bg={colors.muted}>{" "}</span>
+						<span fg={configFocus === "factory" ? colors.text : colors.muted}>{"Factory:         "}</span>
+						<span fg={colors.text}>{configFactoryDraft}</span>
 					</TextLine>
 				</PaddedRow>
+				{configFocus === "factory" ? (
+					<box flexDirection="column" paddingLeft={2}>
+						{configFactoryLoading ? (
+							<TextLine fg={colors.muted}>{"  Loading factories..."}</TextLine>
+						) : configFactoryError ? (
+							<TextLine fg={colors.error}>{`  Error: ${configFactoryError}`}</TextLine>
+						) : configFactories.length === 0 ? (
+							<TextLine fg={colors.muted}>{"  No factories found"}</TextLine>
+						) : (
+							configFactories.map((name, i) => (
+								<TextLine key={name} bg={i === configFactoryIndex ? colors.selectedBg : undefined}>
+									<span>{i === configFactoryIndex ? "  › " : "    "}</span>
+									<span fg={i === configFactoryIndex ? colors.accent : colors.text}>{name}</span>
+								</TextLine>
+							))
+						)}
+					</box>
+				) : null}
 				<Divider width={contentWidth} />
 				<PaddedRow>
 					<HintRow items={[
-						{ key: "Enter", label: "Save" },
+						{ key: "Enter", label: configFocus === "resourceGroup" ? "Next" : "Save" },
+						{ key: "Tab", label: "Switch field" },
+						{ key: "j/k", label: "Select factory", when: configFocus === "factory" },
 						{ key: "Esc", label: "Cancel" },
-						{ key: "Or set", label: "ADFUI_FACTORY / ADFUI_RESOURCE_GROUP env vars" },
 					]} />
 				</PaddedRow>
 			</box>
