@@ -115,12 +115,19 @@ export const PipelineRunList = ({
 	onSelectRun: (run: PipelineRun) => void
 	onHoverRun: (run: PipelineRun | null) => void
 }) => {
+	// Count how many run-rows appear before the visible window so we can
+	// map selectedIndex (an index into the flat filteredRuns list) to the
+	// correct row inside the mixed row list (header / group / run).
+	let runCount = -1 // will be incremented before first comparison
+	for (let i = 0; i < scrollTop && i < rows.length; i++) {
+		if (rows[i]!._tag === "run") runCount++
+	}
+
 	const visibleRows = rows.slice(scrollTop, scrollTop + 50) // render viewport
 
 	return (
 		<box flexDirection="column">
 			{visibleRows.map((row, visualIndex) => {
-				const actualIndex = scrollTop + visualIndex
 				if (row._tag === "header") {
 					return (
 						<TextLine key="header">
@@ -148,11 +155,12 @@ export const PipelineRunList = ({
 					)
 				}
 				// row._tag === "run"
+				runCount++
 				return (
 					<RunRow
 						key={row.run.runId}
 						run={row.run}
-						selected={actualIndex === selectedIndex}
+						selected={runCount === selectedIndex}
 						hovered={false}
 						contentWidth={contentWidth}
 						durationWidth={row.durationWidth}

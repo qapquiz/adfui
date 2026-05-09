@@ -253,7 +253,7 @@ export const App = () => {
 			flashNotice("Refreshing...")
 		}
 
-		if (key.name === "slash") {
+		if (key.name === "slash" || key.sequence === "/") {
 			setFilterMode(true)
 			setFilterDraft(filterText)
 		}
@@ -365,6 +365,20 @@ export const App = () => {
 		[filteredRuns, loadStatus, error, filterText],
 	)
 
+	// Map selectedRunIndex (index into filteredRuns) to actual row index in runListRows
+	const selectedRowIndex = useMemo(() => {
+		let runCount = -1
+		for (let i = 0; i < runListRows.length; i++) {
+			if (runListRows[i]!._tag === "run") {
+				runCount++
+				if (runCount === selectedRunIndex) return i
+			}
+		}
+		return 0
+	}, [runListRows, selectedRunIndex])
+
+	const runListScrollTop = useMemo(() => Math.max(0, selectedRowIndex - 5), [selectedRowIndex])
+
 	// ── Header ────────────────────────────────────────────────────────
 	const headerRow = (
 		<PaddedRow>
@@ -474,7 +488,7 @@ export const App = () => {
 							<PipelineRunList
 								rows={runListRows}
 								selectedIndex={selectedRunIndex}
-								scrollTop={Math.max(0, selectedRunIndex - 5)}
+								scrollTop={runListScrollTop}
 								contentWidth={leftContentWidth}
 								onSelectRun={() => {}}
 								onHoverRun={() => {}}
@@ -535,7 +549,7 @@ export const App = () => {
 					<PipelineRunList
 						rows={runListRows}
 						selectedIndex={selectedRunIndex}
-						scrollTop={Math.max(0, selectedRunIndex - 5)}
+						scrollTop={runListScrollTop}
 						contentWidth={leftContentWidth}
 						onSelectRun={() => {}}
 						onHoverRun={() => {}}

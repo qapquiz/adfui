@@ -120,7 +120,7 @@ export const RunDetails = ({
 					<TextLine>
 						<span fg={colors.muted}>{"Parameters:"}</span>
 					</TextLine>
-					{Object.entries(run.parameters).slice(0, 5).map(([key, value]) => (
+					{Object.entries(run.parameters).map(([key, value]) => (
 						<TextLine key={key}>
 							<span>{"  "}</span>
 							<span fg={colors.accent}>{fitCell(key, 20)}</span>
@@ -128,9 +128,6 @@ export const RunDetails = ({
 							<span fg={colors.text}>{fitCell(JSON.stringify(value), w - 24)}</span>
 						</TextLine>
 					))}
-					{Object.keys(run.parameters).length > 5 ? (
-						<TextLine fg={colors.muted}>{`  ... +${Object.keys(run.parameters).length - 5} more`}</TextLine>
-					) : null}
 				</>
 			) : null}
 		</box>
