@@ -245,7 +245,7 @@ export const App = () => {
 
 		// Normal mode
 		if (key.name === "q" || (key.ctrl && key.name === "c")) {
-			process.exit(0)
+			renderer.destroy()
 		}
 
 		if (key.name === "r" && !key.ctrl) {
